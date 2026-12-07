@@ -71,9 +71,9 @@ function identity(frame) {
     if (i + size > p.length || tags.has(tag)) throw Error('Invalid identity');
     tags.set(tag, p.slice(i, i + size)); i += size;
   }
-  if (tags.get(1)?.length !== 16 || tags.get(2)?.length !== 8 || tags.get(0x17)?.length !== 1 || tags.get(0x17)[0] !== 0 || !frame.session) throw Error('Coco control 포트를 선택하세요.');
-  if (new TextDecoder().decode(tags.get(9)) !== 'mosaico_coco') throw Error('Coco를 실행한 뒤 다시 연결하세요. Vibe Mode에서는 설정할 수 없습니다.');
-  if (tags.get(5)?.length !== 8) throw Error('펌웨어 기능 정보를 확인하지 못했습니다.');
+  if (tags.get(1)?.length !== 16 || tags.get(2)?.length !== 8 || tags.get(0x17)?.length !== 1 || tags.get(0x17)[0] !== 0 || !frame.session) throw Error('Select the Coco console/control port.');
+  if (new TextDecoder().decode(tags.get(9)) !== 'mosaico_coco') throw Error('Open the Coco app, then reconnect. Setup is unavailable in Vibe Mode.');
+  if (tags.get(5)?.length !== 8) throw Error('Cannot identify this firmware. Update Coco and try again.');
   return {deviceId: hex(tags.get(1)), bootId: view(tags.get(2)).getBigUint64(0, true).toString(16).padStart(16, '0'), capabilities: view(tags.get(5)).getBigUint64(0, true)};
 }
 export class IrisSerial {
@@ -84,7 +84,7 @@ export class IrisSerial {
   }
   wait(key) {
     const waiting = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {this.pending.delete(key); reject(Error('응답 시간이 초과됐습니다. 포트 선택과 다른 도구의 USB 점유를 확인하세요.'));}, this.timeout);
+      const timer = setTimeout(() => {this.pending.delete(key); reject(Error('Connection timed out. Try the other port and close other USB tools.'));}, this.timeout);
       this.pending.set(key, {resolve, reject, timer});
     });
     waiting.catch(() => {}); return waiting;
@@ -96,13 +96,13 @@ export class IrisSerial {
   receive(frame) {
     if (frame.channel !== 0) return;
     if (frame.type === 1 && this.pending.has('hello')) {this.deliver('hello', frame); return;}
-    if (frame.type === 1 && this.connected && frame.session !== this.session) {this.fail(Error('기기가 재시작되었습니다. USB를 다시 연결하세요.')); return;}
+    if (frame.type === 1 && this.connected && frame.session !== this.session) {this.fail(Error('Device restarted. Connect again.')); return;}
     if (frame.session !== this.session) return;
     if (frame.type === 0x16) this.deliver('auth', frame);
     else if ([0x11, 0x7f, 4].includes(frame.type)) this.deliver(frame.request, frame);
   }
   async write(bytes) {
-    if (!this.writer) throw Error('USB가 연결되어 있지 않습니다.');
+    if (!this.writer) throw Error('USB is not connected.');
     // Calls are serialized at the operation layer. Heartbeats skip active RPCs.
     await this.writer.write(bytes);
   }
@@ -115,8 +115,8 @@ export class IrisSerial {
   async readLoop() {
     try {
       while (true) {const {value, done} = await this.reader.read(); if (done) break; this.parser.push(value);}
-      if (!this.closing) this.fail(Error('USB 연결이 끊겼습니다. 다시 연결해 등록 상태를 확인하세요.'));
-    } catch {if (!this.closing) this.fail(Error('USB 연결이 끊겼습니다. 다시 연결해 등록 상태를 확인하세요.'));}
+      if (!this.closing) this.fail(Error('USB disconnected. Reconnect to check key status.'));
+    } catch {if (!this.closing) this.fail(Error('USB disconnected. Reconnect to check key status.'));}
   }
   fail(error) {
     const notify = this.connected; this.connected = false; clearInterval(this.timer);
@@ -124,7 +124,7 @@ export class IrisSerial {
     this.pending.clear(); if (notify && !this.closing) this.onDisconnect(error);
   }
   async connect(port) {
-    if (this.port) throw Error('이미 연결 중입니다.');
+    if (this.port) throw Error('A connection is already open.');
     this.port = port; this.closing = false; this.session = 0;
     this.sequence = 0; this.request = 0; this.parser = new RecordDecoder(f => this.receive(f));
     try {
@@ -135,15 +135,15 @@ export class IrisSerial {
       this.reading = this.readLoop();
       const helloWait = this.wait('hello'); await this.write(text.encode('iris hello\r\n'));
       const hello = await helloWait; const device = identity(hello); this.session = hello.session;
-      if (!(device.capabilities & (1n << 17n))) throw Error('세션 재연결을 지원하는 Coco 펌웨어가 필요합니다.');
+      if (!(device.capabilities & (1n << 17n))) throw Error('Update Coco to a version that supports USB setup.');
       const owner = crypto.getRandomValues(new Uint8Array(17)); owner[0] = 0; this.owner = owner;
       const renewed = this.wait('hello'); await this.send(2, owner, 0, 32);
       const fresh = await renewed, freshDevice = identity(fresh);
-      if (fresh.session === this.session || freshDevice.deviceId !== device.deviceId || freshDevice.bootId !== device.bootId) throw Error('USB 재연결 중 기기 정보가 변경됐습니다.');
+      if (fresh.session === this.session || freshDevice.deviceId !== device.deviceId || freshDevice.bootId !== device.bootId) throw Error('Device changed during connection. Try again.');
       this.session = fresh.session; this.sequence = 0; this.request = 0;
       const authWait = this.wait('auth'); await this.send(2, owner);
       const auth = await authWait;
-      if (auth.payload.length !== 1 || auth.payload[0] !== 1) throw Error('USB 소유권을 얻지 못했습니다. 다른 Mosaico 도구를 종료하세요.');
+      if (auth.payload.length !== 1 || auth.payload[0] !== 1) throw Error('USB is in use. Close other Mosaico tools and reconnect.');
       this.connected = true;
       // An admitted Iris control owner has no idle expiry (protocol P04).
       if (this.heartbeat) this.timer = setInterval(() => {if (!this.busy && this.connected) this.ping().catch(error => this.fail(error));}, this.heartbeat);
@@ -151,28 +151,28 @@ export class IrisSerial {
     } catch (error) {await this.disconnect(); throw error;}
   }
   async exchange(type, payload, expected) {
-    if (!this.connected) throw Error('USB가 연결되어 있지 않습니다.');
+    if (!this.connected) throw Error('USB is not connected.');
     const request = ++this.request;
     const response = this.wait(request);
     // Attach immediately: an unplug during write must not create an unhandled rejection.
     response.catch(() => {});
     try {
       await this.send(type, payload, request); const frame = await response;
-      if (frame.type !== expected) throw Error('기기가 요청을 거부했습니다. Coco 펌웨어 버전을 확인하세요.');
+      if (frame.type !== expected) throw Error('Request rejected. Check your Coco firmware version.');
       return frame.payload;
     } finally { /* Requests are correlated; PING may coexist with one RPC. */ }
   }
   async ping() {await this.exchange(3, new Uint8Array(), 4);}
   async rpc(method, body) {
-    if (body.length > 1024) throw Error('키가 너무 깁니다.');
-    if (this.busy) throw Error('다른 설정 작업 중입니다.');
+    if (body.length > 1024) throw Error('Key is too long. Maximum: 1024 characters.');
+    if (this.busy) throw Error('Another setup operation is in progress.');
     this.busy = true;
     const payload = new Uint8Array(12 + body.length), d = view(payload);
     d.setUint16(0, 0xc0c0, true); d.setUint16(2, method, true); d.setUint32(4, 3000, true); d.setUint16(8, body.length, true); payload.set(body, 12);
     try {
       const result = await this.exchange(0x10, payload, 0x11), r = view(result);
-      if (result.length < 12 || r.getUint16(0, true) !== 0xc0c0 || r.getUint16(2, true) !== method || r.getUint16(10, true) || result.length !== 12 + r.getUint16(8, true)) throw Error('설정 응답 형식이 올바르지 않습니다.');
-      if (r.getInt32(4, true) !== 0) throw Error('기기에 저장하지 못했습니다. 입력 값과 Coco 펌웨어 버전을 확인하세요.');
+      if (result.length < 12 || r.getUint16(0, true) !== 0xc0c0 || r.getUint16(2, true) !== method || r.getUint16(10, true) || result.length !== 12 + r.getUint16(8, true)) throw Error('Unexpected device response. Update Coco and reconnect.');
+      if (r.getInt32(4, true) !== 0) throw Error('Could not save the key. Check the key and your Coco firmware version.');
       return result.slice(12);
     } finally {payload.fill(0); this.busy = false;}
   }
@@ -182,7 +182,7 @@ export class IrisSerial {
   }
   async closePort() {
     const release = this.connected;
-    this.closing = true; this.fail(Error('USB 연결을 닫았습니다.'));
+    this.closing = true; this.fail(Error('USB connection closed.'));
     if (release && this.owner) {
       // Retire our binding, leaving the fresh HELLO unacknowledged for next host.
       try {const renewed = this.wait('hello'); await this.send(2, this.owner, 0, 32); await renewed;} catch {}

@@ -1,38 +1,44 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; form-action 'none'; base-uri 'none'">
-  <title>Coco · USB 키 설정</title>
+  <title>Coco USB Setup</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main>
     <div class="brand">MOSAICO / COCO</div>
-    <h1>내 키로 Coco 시작하기</h1>
-    <p class="intro">USB로 한 번 저장하면, 다음부터는 PC 없이 사용할 수 있어요.</p>
-    <ol class="steps"><li>Coco 실행</li><li>USB 연결</li><li>키 저장</li></ol>
+    <h1>Set up Coco</h1>
+    <p class="intro">Save your OpenAI key once. Use Coco without a PC.</p>
     <section aria-labelledby="connection-title">
-      <div class="section-head"><h2 id="connection-title">1. Coco 연결</h2><span id="badge">연결 전</span></div>
-      <p>Vibe Mode에서 Coco 앱을 실행하고, 데이터 통신이 가능한 USB 케이블로 PC에 연결하세요.</p>
-      <button id="connect" type="button">USB로 Mosaico 연결</button>
-      <button id="disconnect" class="secondary" type="button" disabled>연결 해제</button>
-      <p class="detail">포트가 두 개라면 control / console 포트를 선택하세요. 응답이 없으면 다른 포트로 다시 연결하세요. 다른 Mosaico 도구가 포트를 사용 중이면 먼저 연결을 해제하세요.</p>
+      <div class="section-head"><h2 id="connection-title">1. Connect your device</h2><span id="badge">Not connected</span></div>
+      <p>Open Coco on your Mosaico, then plug it into your PC via USB.</p>
+      <div class="connection-actions"><button id="connect" type="button">Connect via USB</button><button id="disconnect" class="secondary" type="button" disabled>Disconnect</button></div>
       <p id="device" class="device" hidden></p>
     </section>
     <section aria-labelledby="key-title">
-      <div class="section-head"><h2 id="key-title">2. 내 API 키 저장</h2><span id="registered">등록 여부 미확인</span></div>
+      <div class="section-head"><h2 id="key-title">2. Save your key</h2><span id="registered">Not checked</span></div>
       <form id="form">
-        <label for="key">OpenAI API 키</label>
-        <div class="key-row"><input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="자신의 키를 여기에 붙여넣으세요" disabled><button id="reveal" class="secondary" type="button" aria-pressed="false" disabled>보기</button></div>
-        <p class="detail">키는 USB로 연결한 기기에만 저장합니다. 이 페이지는 외부 서버로 키를 전송하지 않습니다. 새 키를 저장하면 이전 키를 대체합니다.</p>
-        <button id="save" type="submit" disabled>기기에 저장</button>
+        <label for="key">OpenAI API key</label>
+        <div class="key-row"><input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste your API key" disabled><button id="reveal" class="secondary" type="button" aria-pressed="false" disabled>Show</button></div>
+        <p class="detail">Stored on your device. Never sent to this website.</p>
+        <button id="save" type="submit" disabled>Save to device</button>
       </form>
     </section>
-    <p id="status" role="status" aria-live="polite">Coco를 실행한 뒤 USB 연결 버튼을 누르세요.</p>
-    <aside><strong>저장 후 확인</strong><p>연결을 해제하고 Coco 전원을 껐다 켜세요. 다시 연결해 ‘등록됨’이 표시되는지 확인한 뒤 USB를 분리하세요. 저장 완료는 API 인증 성공을 의미하지 않습니다.</p></aside>
-    <p class="footer">Wi-Fi는 기존 Vibe Mode 설정을 사용합니다. USB 메모리처럼 파일을 복사할 필요가 없습니다.</p>
+    <p id="status" role="status" aria-live="polite">Open Coco, then connect your device.</p>
+    <details>
+      <summary>Need help?</summary>
+      <ul>
+        <li>Use desktop Chrome or Edge and a USB data cable.</li>
+        <li>Open the Coco app, not Vibe Mode. Wi-Fi is configured in Vibe Mode.</li>
+        <li>If two ports appear, choose console/control. If it times out, try the other port.</li>
+        <li>Close other Mosaico tools if the port is busy.</li>
+        <li>After saving, disconnect and restart Coco. Reconnect to confirm &ldquo;Key saved&rdquo;.</li>
+        <li>Saving a new key replaces the previous key. A saved key still needs to be valid for OpenAI requests.</li>
+      </ul>
+    </details>
   </main>
   <script type="module" src="app.mjs"></script>
 </body>

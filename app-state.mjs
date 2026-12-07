@@ -1,7 +1,7 @@
 export const supported = (navigator, secure) => Boolean(secure && navigator.serial);
 export function normalizeKey(value) {
   const key = value.trim();
-  if (!/^[\x21-\x7e]{1,1024}$/.test(key)) throw Error('키를 1~1024자의 영문·숫자·기호로 입력하세요. 키 내부의 공백이나 줄바꿈은 허용되지 않습니다.');
+  if (!/^[\x21-\x7e]{1,1024}$/.test(key)) throw Error('Enter 1-1024 ASCII characters, with no spaces or line breaks.');
   return key;
 }
 export class SetupController {
@@ -12,27 +12,27 @@ export class SetupController {
   lost() {this.generation++; this.present = null; this.update('disconnected');}
   async status() {
     const response = await this.client.rpc(0x10, new Uint8Array());
-    if (response.length !== 1 || response[0] > 1) throw Error('키 상태를 확인하지 못했습니다. Coco 펌웨어 버전을 확인하세요.');
+    if (response.length !== 1 || response[0] > 1) throw Error('Cannot check key status. Update Coco and try again.');
     this.present = response[0] === 1;
   }
   async connect(port) {
-    if (['connecting', 'saving', 'disconnecting'].includes(this.state)) throw Error('다른 작업 중입니다.');
+    if (['connecting', 'saving', 'disconnecting'].includes(this.state)) throw Error('Please wait for the current operation.');
     const generation = ++this.generation; this.update('connecting');
     try {
       await this.client.disconnect(); this.device = await this.client.connect(port);
-      await this.status(); if (generation !== this.generation) throw Error('USB 연결이 변경됐습니다.');
+      await this.status(); if (generation !== this.generation) throw Error('USB connection changed. Reconnect your device.');
       this.update('ready');
     } catch (error) {await this.client.disconnect(); this.present = null; this.update('error'); throw error;}
   }
   async save(value) {
-    if (!this.client.connected || !['ready', 'saved', 'error'].includes(this.state)) throw Error('먼저 Coco를 USB로 연결하세요.');
+    if (!this.client.connected || !['ready', 'saved', 'error'].includes(this.state)) throw Error('Connect Coco via USB first.');
     const bytes = new TextEncoder().encode(normalizeKey(value));
     const generation = this.generation; this.update('saving');
     try {
       const response = await this.client.rpc(0x11, bytes);
-      if (response.length || generation !== this.generation || !this.client.connected) throw Error('저장 결과를 확인하지 못했습니다. 다시 연결해 등록 상태를 확인하세요.');
+      if (response.length || generation !== this.generation || !this.client.connected) throw Error('Save not confirmed. Reconnect and check key status.');
       await this.status();
-      if (!this.present || generation !== this.generation) throw Error('키 등록 상태를 확인하지 못했습니다.');
+      if (!this.present || generation !== this.generation) throw Error('Could not confirm key status. Reconnect and try again.');
       this.update('saved');
     } catch (error) {if (generation === this.generation) this.update('error'); throw error;}
     finally {bytes.fill(0);}
