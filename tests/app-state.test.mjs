@@ -121,3 +121,21 @@ test('disconnect during Telegram save never reports success or retries', async (
   await assert.rejects(saving); assert.equal(writes, 1);
   assert.equal(controller.state, 'disconnected'); assert.ok(payload.every(byte => byte === 0));
 });
+
+test('blank Telegram fields are omitted and all-blank saves do not use USB', async () => {
+  assert.deepEqual([...encodeTelegram({botToken: ' ', chatId: '', telegramName: '', mosaicoName: 'New'})], [0,0,0,3,78,101,119]);
+  const {client, controller} = fixture(); await controller.connect({});
+  await assert.rejects(controller.saveTelegram({botToken:' ',chatId:'',telegramName:'',mosaicoName:''}));
+  assert.deepEqual(client.calls, [0x10,0x12]);
+});
+
+test('a partial save can succeed before the Telegram profile is complete', async () => {
+  const {client, controller} = fixture(); await controller.connect({});
+  const rpc = client.rpc;
+  client.rpc = function(method, bytes) {
+    if (method === 0x12) return Uint8Array.of(0);
+    return rpc.call(this, method, bytes);
+  };
+  await controller.saveTelegram({botToken:'',chatId:'',telegramName:'',mosaicoName:'New'});
+  assert.equal(controller.state,'saved'); assert.equal(controller.telegramPresent,false);
+});

@@ -7,16 +7,17 @@ export function normalizeKey(value) {
 
 export function encodeTelegram({botToken, chatId, telegramName, mosaicoName}) {
   const token = botToken.trim(), id = chatId.trim();
-  if (token.length > 127 || !/^\d{1,16}:[A-Za-z0-9_-]+$/.test(token) ||
-      !BigInt(token.split(':')[0])) throw Error('Enter a valid Telegram bot token.');
-  if (!/^-?[1-9]\d{0,15}$/.test(id) || BigInt(id.replace(/^-/, '')) > 4503599627370495n) {
+  if (token && (token.length > 127 || !/^\d{1,16}:[A-Za-z0-9_-]+$/.test(token) ||
+      !BigInt(token.split(':')[0]))) throw Error('Enter a valid Telegram bot token.');
+  if (id && (!/^-?[1-9]\d{0,15}$/.test(id) || BigInt(id.replace(/^-/, '')) > 4503599627370495n)) {
     throw Error('Enter a numeric Telegram chat ID, including the minus sign for a group.');
   }
+  if (![token, id, telegramName.trim(), mosaicoName.trim()].some(Boolean)) throw Error('Enter at least one setting. Blank fields keep their current values.');
   const encoder = new TextEncoder();
   const names = [telegramName, mosaicoName].map(value => {
     const name = value.trim();
     const bytes = encoder.encode(name);
-    if (!bytes.length || bytes.length > 64 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(name)) {
+    if (bytes.length > 64 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(name)) {
       throw Error('Each display name must be a single line of 1–64 UTF-8 bytes.');
     }
     return bytes;
@@ -78,7 +79,7 @@ export class SetupController {
         throw Error(telegram ? 'Telegram save was not confirmed. Reconnect to check its status.' : 'Could not verify the save result. Reconnect and check key status.');
       }
       await this.status(telegram);
-      if (!(telegram ? this.telegramPresent : this.present) || generation !== this.generation) {
+      if ((!telegram && !this.present) || generation !== this.generation) {
         throw Error(telegram ? 'Could not confirm the saved Telegram settings.' : 'Could not verify key status.');
       }
       this.update('saved');
