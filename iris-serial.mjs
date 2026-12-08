@@ -158,6 +158,11 @@ export class IrisSerial {
     response.catch(() => {});
     try {
       await this.send(type, payload, request); const frame = await response;
+      if (frame.type === 0x7f && frame.payload.length === 8 && frame.payload[4] === 0 && frame.payload[5] === type) {
+        const error = Error('Request rejected. Check your Coco firmware version.');
+        error.code = view(frame.payload).getInt32(0, true);
+        throw error;
+      }
       if (frame.type !== expected) throw Error('Request rejected. Check your Coco firmware version.');
       return frame.payload;
     } finally { /* Requests are correlated; PING may coexist with one RPC. */ }
@@ -172,7 +177,11 @@ export class IrisSerial {
     try {
       const result = await this.exchange(0x10, payload, 0x11), r = view(result);
       if (result.length < 12 || r.getUint16(0, true) !== 0xc0c0 || r.getUint16(2, true) !== method || r.getUint16(10, true) || result.length !== 12 + r.getUint16(8, true)) throw Error('Unexpected device response. Update Coco and reconnect.');
-      if (r.getInt32(4, true) !== 0) throw Error('Could not save the key. Check the key and your Coco firmware version.');
+      if (r.getInt32(4, true) !== 0) {
+        const error = Error(method === 0x13 ? 'Could not save Telegram settings. Check your input and firmware.' : 'Could not save the key. Check your input and firmware.');
+        error.code = r.getInt32(4, true);
+        throw error;
+      }
       return result.slice(12);
     } finally {payload.fill(0); this.busy = false;}
   }
